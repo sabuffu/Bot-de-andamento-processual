@@ -120,6 +120,11 @@ def main():
                 "O DataJud recusou por excesso de consultas (erro 429). A chave pública é "
                 "compartilhada por todo mundo; espere alguns minutos e tente de novo."
             )
+        if erro.response.status_code >= 500:
+            sys.exit(
+                f"O servidor do DataJud ({tribunal}) está com problemas "
+                f"(erro {erro.response.status_code}). Não é falha sua: tente de novo mais tarde."
+            )
         sys.exit(f"Erro ao consultar o DataJud ({tribunal}): {erro}")
     except requests.RequestException as erro:
         sys.exit(f"Erro ao consultar o DataJud ({tribunal}): {erro}")
