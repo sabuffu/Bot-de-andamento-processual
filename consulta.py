@@ -114,6 +114,13 @@ def main():
             f"O DataJud ({tribunal}) demorou mais de {TEMPO_LIMITE} segundos para responder. "
             "Isso costuma ser instabilidade do CNJ: tente de novo em alguns minutos."
         )
+    except requests.HTTPError as erro:
+        if erro.response.status_code == 429:
+            sys.exit(
+                "O DataJud recusou por excesso de consultas (erro 429). A chave pública é "
+                "compartilhada por todo mundo; espere alguns minutos e tente de novo."
+            )
+        sys.exit(f"Erro ao consultar o DataJud ({tribunal}): {erro}")
     except requests.RequestException as erro:
         sys.exit(f"Erro ao consultar o DataJud ({tribunal}): {erro}")
 
