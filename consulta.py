@@ -14,6 +14,9 @@ from dotenv import load_dotenv
 
 URL_BASE = "https://api-publica.datajud.cnj.jus.br/api_publica_{tribunal}/_search"
 
+# Quantos segundos esperar pela resposta. O DataJud às vezes é lento, então damos folga.
+TEMPO_LIMITE = 90
+
 # Siglas das UFs na ordem do código "TR" usado pela Justiça Estadual (J = 8).
 UFS_JUSTICA_ESTADUAL = [
     "ac", "al", "ap", "am", "ba", "ce", "dft", "es", "go", "ma", "mt", "ms", "mg",
@@ -56,7 +59,7 @@ def buscar_processo(numero, tribunal, chave):
             "Content-Type": "application/json",
         },
         json={"query": {"match": {"numeroProcesso": numero}}},
-        timeout=30,
+        timeout=TEMPO_LIMITE,
     )
     resposta.raise_for_status()  # gera um erro se o tribunal responder com falha
     return resposta.json()["hits"]["hits"]
@@ -106,6 +109,11 @@ def main():
 
     try:
         resultados = buscar_processo(numero, tribunal, chave)
+    except requests.Timeout:
+        sys.exit(
+            f"O DataJud ({tribunal}) demorou mais de {TEMPO_LIMITE} segundos para responder. "
+            "Isso costuma ser instabilidade do CNJ: tente de novo em alguns minutos."
+        )
     except requests.RequestException as erro:
         sys.exit(f"Erro ao consultar o DataJud ({tribunal}): {erro}")
 
