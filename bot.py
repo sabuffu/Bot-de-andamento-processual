@@ -99,6 +99,7 @@ async def receber_mensagem(update: Update, context: ContextTypes.DEFAULT_TYPE):
             consultar, numero, tribunal, context.bot_data["chave_datajud"]
         )
     except ErroConsulta as erro:
+        log.info("Consulta terminou com aviso: %s", erro)
         await update.message.reply_text(f"⚠️ {erro}")
         return
     except Exception:
@@ -108,6 +109,10 @@ async def receber_mensagem(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
+    log.info(
+        "Consulta concluída: %s (%s) -> %s",
+        resultado["numero"], resultado["tribunal"].upper(), resultado["movimento"].get("nome"),
+    )
     await update.message.reply_text(montar_resposta(resultado), parse_mode=ParseMode.HTML)
 
 
