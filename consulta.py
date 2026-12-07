@@ -89,54 +89,79 @@ def formatar_data(data_iso):
     return f"{dia}/{mes}/{ano} {hora[:5]}".strip()
 
 
-def main():
-    load_dotenv()  # lê as variáveis do arquivo .env
-    chave = os.getenv("DATAJUD_API_KEY")
-    if not chave:
-        sys.exit("Defina DATAJUD_API_KEY no arquivo .env (veja o .env.example).")
+class ErroConsulta(Exception):
+    """Erro com uma mensagem já pronta para mostrar ao usuário."""
 
-    if len(sys.argv) < 2:
-        sys.exit(__doc__)
+
+def consultar(numero_digitado, tribunal=None, chave=None):
+    """Faz a consulta completa e devolve um dicionário com o resultado.
+
+    É usada tanto pela linha de comando (main) quanto pelo bot do Telegram.
+    Qualquer problema vira um ErroConsulta com uma explicação em português.
+    """
+    if chave is None:
+        load_dotenv()  # lê as variáveis do arquivo .env
+        chave = os.getenv("DATAJUD_API_KEY")
+    if not chave:
+        raise ErroConsulta("Defina DATAJUD_API_KEY no arquivo .env (veja o .env.example).")
 
     try:
-        numero = limpar_numero(sys.argv[1])
+        numero = limpar_numero(numero_digitado)
     except ValueError as erro:
-        sys.exit(str(erro))
+        raise ErroConsulta(str(erro)) from erro
 
-    tribunal = sys.argv[2].lower() if len(sys.argv) > 2 else descobrir_tribunal(numero)
+    tribunal = tribunal.lower() if tribunal else descobrir_tribunal(numero)
     if not tribunal:
-        sys.exit("Não consegui identificar o tribunal. Informe-o, ex.: python consulta.py <numero> stj")
+        raise ErroConsulta(
+            "Não consegui identificar o tribunal pelo número. "
+            "Informe a sigla depois do número, ex.: <numero> stj"
+        )
 
     try:
         resultados = buscar_processo(numero, tribunal, chave)
-    except requests.Timeout:
-        sys.exit(
+    except requests.Timeout as erro:
+        raise ErroConsulta(
             f"O DataJud ({tribunal}) demorou mais de {TEMPO_LIMITE} segundos para responder. "
             "Isso costuma ser instabilidade do CNJ: tente de novo em alguns minutos."
-        )
+        ) from erro
     except requests.HTTPError as erro:
-        if erro.response.status_code == 429:
-            sys.exit(
+        status = erro.response.status_code
+        if status == 429:
+            raise ErroConsulta(
                 "O DataJud recusou por excesso de consultas (erro 429). A chave pública é "
                 "compartilhada por todo mundo; espere alguns minutos e tente de novo."
-            )
-        if erro.response.status_code >= 500:
-            sys.exit(
+            ) from erro
+        if status >= 500:
+            raise ErroConsulta(
                 f"O servidor do DataJud ({tribunal}) está com problemas "
-                f"(erro {erro.response.status_code}). Não é falha sua: tente de novo mais tarde."
-            )
-        sys.exit(f"Erro ao consultar o DataJud ({tribunal}): {erro}")
+                f"(erro {status}). Não é falha sua: tente de novo mais tarde."
+            ) from erro
+        raise ErroConsulta(f"Erro ao consultar o DataJud ({tribunal}): {erro}") from erro
     except requests.RequestException as erro:
-        sys.exit(f"Erro ao consultar o DataJud ({tribunal}): {erro}")
+        raise ErroConsulta(f"Erro ao consultar o DataJud ({tribunal}): {erro}") from erro
 
     if not resultados:
-        sys.exit(f"Processo {numero} não encontrado no {tribunal.upper()}.")
+        raise ErroConsulta(f"Processo {numero} não encontrado no {tribunal.upper()}.")
 
     movimento = movimento_mais_recente(resultados)
     if not movimento:
-        sys.exit("O processo foi encontrado, mas não tem movimentações registradas.")
+        raise ErroConsulta("O processo foi encontrado, mas não tem movimentações registradas.")
 
-    print(f"Processo: {numero} ({tribunal.upper()})")
+    return {"numero": numero, "tribunal": tribunal, "movimento": movimento}
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+
+    tribunal = sys.argv[2] if len(sys.argv) > 2 else None
+    try:
+        resultado = consultar(sys.argv[1], tribunal)
+    except ErroConsulta as erro:
+        sys.exit(str(erro))
+
+    movimento = resultado["movimento"]
+    print(f"Processo: {resultado['numero']} ({resultado['tribunal'].upper()})")
     print(f"Última movimentação: {movimento.get('nome', 'sem nome')}")
     print(f"Data: {formatar_data(movimento.get('dataHora', ''))}")
 
